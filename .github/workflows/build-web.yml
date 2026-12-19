@@ -1,0 +1,78 @@
+name: Build Web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-web:
+    name: Build web (wasm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: "true"
+
+      - name: Install wasm-bindgen-cli
+        run: |
+          VERSION=$(grep -A1 'name = "wasm-bindgen"' Cargo.lock | grep version | head -1 | cut -d'"' -f2)
+          echo "wasm-bindgen version: $VERSION"
+          curl -sL "https://github.com/rustwasm/wasm-bindgen/releases/download/${VERSION}/wasm-bindgen-${VERSION}-x86_64-unknown-linux-musl.tar.gz" | tar xz -C /tmp
+          echo "/tmp/wasm-bindgen-${VERSION}-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+
+      - name: Build wasm
+        env:
+          RUSTFLAGS: "-C target-feature=+bulk-memory,+mutable-globals,+sign-ext"
+        run: cargo build -p phira --target wasm32-unknown-unknown --release --no-default-features --features chat
+
+      - name: Package web
+        run: |
+          wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/phira.wasm
+          python3 tools/patch_glue.py web/pkg/phira.js
+          touch web/pkg/env.js
+          cp -r assets/. web/assets/
+          # 每次构建自动升缓存版本号（run_number 递增），浏览器不会用到旧缓存
+          V=$((100 + ${{ github.run_number }}))
+          sed -i -E "s/phira_bg\.wasm\?v=[0-9]+/phira_bg.wasm?v=${V}/" web/index.html
+          sed -i -E "s/var VERSION = 'v[0-9]+'/var VERSION = 'v${V}'/" web/sw.js
+          # 生成离线缓存清单
+          python3 - <<'PYEOF'
+          import os, json, re
+          html = open('web/index.html').read()
+          m = re.search(r'phira_bg\.wasm\?v=\d+', html)
+          urls = ['/', '/index.html']
+          if m:
+              urls.append('/pkg/' + m.group(0))
+          skip = {'index.php', 'build.ps1', 'serve.ps1', 'start.bat', 'serve.py', '.htaccess', 'precache.json'}
+          for root, dirs, files in os.walk('web'):
+              for f in files:
+                  if f in skip or f.endswith('.bak'):
+                      continue
+                  rel = os.path.relpath(os.path.join(root, f), 'web')
+                  urls.append('/' + rel.replace(os.sep, '/'))
+          open('web/precache.json', 'w').write(json.dumps(sorted(set(urls))))
+          print('precache entries:', len(set(urls)))
+          PYEOF
+          tar czf webphira-web.tar.gz -C web .
+          ls -lh webphira-web.tar.gz web/pkg/phira_bg.wasm
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete web-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create web-latest webphira-web.tar.gz \
+            --title "web latest (run ${{ github.run_number }})" \
+            --notes "Built from ${{ github.sha }} by GitHub Actions. Deploy: /opt/webphira/deploy.sh"
