@@ -187,7 +187,19 @@ impl From<Texture2D> for SafeTexture {
 
 impl From<DynamicImage> for SafeTexture {
     fn from(image: DynamicImage) -> Self {
-        Texture2D::from_rgba8(image.width() as _, image.height() as _, &image.into_rgba8()).into()
+        // Cap texture size: some charts ship 4096x4096 illustrations whose
+        // RGBA buffer alone is 64 MiB; converting/copying that on a
+        // memory-constrained WebView OOM-panics inside the image crate.
+        let image = if image.width() > 2048 || image.height() > 2048 {
+            image.thumbnail(2048, 2048)
+        } else {
+            image
+        };
+        let (w, h) = (image.width() as u16, image.height() as u16);
+        match image {
+            DynamicImage::ImageRgba8(buf) => Texture2D::from_rgba8(w, h, &buf).into(),
+            other => Texture2D::from_rgba8(w, h, &other.into_rgba8()).into(),
+        }
     }
 }
 

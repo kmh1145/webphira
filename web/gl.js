@@ -532,7 +532,7 @@ function installSizeWatchers() {
 }
 
 function animation() {
-    wasm_exports.frame();
+    try { wasm_exports.frame(); } catch (e) { console.error('[phira] frame threw: ' + (e && e.message ? e.message : e)); }
     // 兜底：每 15 帧核对一次 canvas 尺寸，覆盖 ResizeObserver 也漏掉的情况
     // （例如浏览器缩放导致 devicePixelRatio 改变但 clientWidth 不变）。
     if ((window.__phiraFrameNo = (window.__phiraFrameNo || 0) + 1) % 15 === 0) {
@@ -1585,7 +1585,7 @@ var importObject = {
                 var targetOrigin = null;
                 try { targetOrigin = new URL(safeUrl).origin; } catch (e) {}
                 if (targetOrigin && targetOrigin !== location.origin) {
-                    xhrUrls = ['https://phira1.xytools.qzz.io/index.php?url=' + encodeURIComponent(safeUrl)];
+                    xhrUrls = ['/__proxy?url=' + encodeURIComponent(safeUrl)];
                 } else {
                     xhrUrls = [safeUrl];
                 }

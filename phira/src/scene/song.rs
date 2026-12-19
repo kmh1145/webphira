@@ -165,23 +165,24 @@ fn create_music(clip: AudioClip) -> Result<Music> {
     Ok(music)
 }
 
-fn with_effects((mut frames, sample_rate): (Vec<Frame>, u32), range: Option<(f32, f32)>) -> Result<AudioClip> {
+fn with_effects((mut frames, sample_rate): (Vec<[i16; 2]>, u32), range: Option<(f32, f32)>) -> Result<AudioClip> {
     if let Some((begin, end)) = range {
         frames.drain(((end * sample_rate as f32) as usize).min(frames.len())..);
         frames.drain(..((begin * sample_rate as f32) as usize));
+        frames.shrink_to_fit();
     }
     let len = (0.8 * sample_rate as f64) as usize;
     let len = len.min(frames.len() / 2);
     for (i, frame) in frames[..len].iter_mut().enumerate() {
         let s = i as f32 / len as f32;
-        frame.0 *= s;
-        frame.1 *= s;
+        frame[0] = (frame[0] as f32 * s) as i16;
+        frame[1] = (frame[1] as f32 * s) as i16;
     }
     let st = frames.len() - len;
     for (i, frame) in frames[st..].iter_mut().rev().enumerate() {
         let s = i as f32 / len as f32;
-        frame.0 *= s;
-        frame.1 *= s;
+        frame[0] = (frame[0] as f32 * s) as i16;
+        frame[1] = (frame[1] as f32 * s) as i16;
     }
     Ok(AudioClip::from_raw(frames, sample_rate))
 }

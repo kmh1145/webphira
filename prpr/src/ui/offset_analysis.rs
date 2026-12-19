@@ -88,7 +88,7 @@ impl OffsetAnalysisPanel {
 
         let note_events = extract_note_events(chart);
         let clip = res.music.clone();
-        let pcm: Vec<f32> = clip.frames().iter().map(|f| (f.0 + f.1) / 2.0).collect();
+        let pcm: Vec<f32> = clip.frames().iter().map(|f| (f[0] as f32 + f[1] as f32) / 65534.0).collect();
         let sample_rate = clip.sample_rate();
         let config = AlignConfig {
             search_range_sec: 0.30,

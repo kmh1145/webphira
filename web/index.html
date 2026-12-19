@@ -167,13 +167,15 @@
         #perfPanel .perf-foot.show { display: block; }
     </style>
 
-    <!-- Microsoft Clarity 埋点 -->
-    <script type="text/javascript">
-        (function(c,l,a,r,i,t,y){
-            c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-            t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-            y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-        })(window, document, "clarity", "script", "zafn96gd6q");
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+            navigator.serviceWorker.register("/sw.js").catch(function () {});
+        });
+    }
+    if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(function () {});
+    }
     </script>
 </head>
 <body>
@@ -399,7 +401,7 @@
                     var args = Array.prototype.slice.call(arguments);
                     var text = args.map(function (a) { try { return typeof a === 'string' ? a : JSON.stringify(a); } catch (e) { return String(a); } }).join(' ');
                     window.__log += '[' + level + '] ' + text + '\n';
-                    if (level === 'error') reportErr(text);
+                    if (level === 'error' || /PANIC|panic|unreachable/.test(text)) reportErr(text);
                     original.apply(console, args);
                 };
             });
@@ -411,8 +413,8 @@
             if (window.__phiraFetchPatched) return;
             window.__phiraFetchPatched = true;
             var originalFetch = window.fetch.bind(window);
-            var PHIRA_PROXY_ORIGIN = 'https://phira1.xytools.qzz.io';
-            var PHIRA_PROXY = PHIRA_PROXY_ORIGIN + '/index.php?url=';
+            var PHIRA_PROXY_ORIGIN = location.origin;
+            var PHIRA_PROXY = '/__proxy?url=';
 
             // 已知没有 Access-Control-Allow-Origin 的目标：必须走代理
             function mustProxy(u) {
@@ -574,7 +576,7 @@
         })();
     </script>
 
-    <script src="./gl.js?v=25"></script>
+    <script src="./gl.js?v=27"></script>
     <script src="./host.js?v=25"></script>
     <script src="./sasa_web.js?v=24"></script>
     <script src="./gl_extra.js?v=22"></script>
@@ -583,9 +585,27 @@
         // 缺符号的 stub 只创建一次：某些缺失函数每帧都会被调用，反复新建闭包
         // 并 warn 在慢设备上会吃掉好几毫秒。
         var __envStubs = Object.create(null);
+        var __envWrapped = Object.create(null);
+        var __envErrLogged = Object.create(null);
         window.__miniquad_env = new Proxy(importObject.env, {
             get: function (target, key) {
-                if (key in target) return target[key];
+                if (key in target) {
+                    var orig = target[key];
+                    if (typeof orig !== "function") return orig;
+                    if (!__envWrapped[key]) {
+                        __envWrapped[key] = function () {
+                            try { return orig.apply(this, arguments); }
+                            catch (e) {
+                                if (!__envErrLogged[key]) {
+                                    __envErrLogged[key] = true;
+                                    console.error("[phira] env import " + key + " threw: " + (e && e.message ? e.message : e));
+                                }
+                                return 0;
+                            }
+                        };
+                    }
+                    return __envWrapped[key];
+                }
                 if (typeof key === 'string') {
                     if (!__envStubs[key]) {
                         __envStubs[key] = function () {};
@@ -626,6 +646,7 @@
         // -------------------------------------------------------------------
         function guardWasmExports(raw) {
             var depth = 0;
+            var dead = false;
             var current = '';
             var guarded = {};
             Object.keys(raw).forEach(function (name) {
@@ -635,6 +656,7 @@
                     return;
                 }
                 guarded[name] = function () {
+                    if (dead && name === 'frame') return undefined;
                     if (depth > 0) {
                         if (name === 'sasa_web_render') return 0;
                         var args = Array.prototype.slice.call(arguments);
@@ -650,6 +672,10 @@
                     current = name;
                     try {
                         return fn.apply(this, arguments);
+                    } catch (e) {
+                        if (name === 'frame') dead = true;
+                        console.error("[phira] wasm export " + name + " threw: " + (e && e.stack ? e.stack : (e && e.message ? e.message : e)) + String.fromCharCode(10) + "--- last logs ---" + String.fromCharCode(10) + (window.__log || "").split(String.fromCharCode(10)).slice(-25).join(String.fromCharCode(10)));
+                        return undefined;
                     } finally {
                         current = prev;
                         depth--;
@@ -831,7 +857,7 @@
             }
 
             ldHint.textContent = '正在下载游戏主体…';
-            const wasmUrl = "./pkg/phira_bg.wasm?v=23";
+            const wasmUrl = "./pkg/phira_bg.wasm?v=25";
 
             let bytes = null;
             try {

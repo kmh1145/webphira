@@ -7,7 +7,10 @@ use symphonia::core::{
 };
 
 struct ClipInner {
-    frames: Vec<Frame>,
+    // Stored as i16 pairs: half the memory of f32 frames, which matters
+    // on memory-constrained WebViews where a full song decoded to f32
+    // (8 bytes/frame) can exceed the wasm memory limit.
+    frames: Vec<[i16; 2]>,
     sample_rate: u32,
 }
 pub struct AudioClip(Arc<ClipInner>);
@@ -18,34 +21,48 @@ impl Clone for AudioClip {
 }
 
 impl AudioClip {
-    pub fn from_raw(frames: Vec<Frame>, sample_rate: u32) -> Self {
+    pub fn from_raw(frames: Vec<[i16; 2]>, sample_rate: u32) -> Self {
         Self(Arc::new(ClipInner {
             frames,
             sample_rate,
         }))
     }
 
-    pub fn decode(data: Vec<u8>) -> Result<(Vec<Frame>, u32)> {
+    pub fn decode(data: Vec<u8>) -> Result<(Vec<[i16; 2]>, u32)> {
         fn load_frames_from_buffer(
-            frames: &mut Vec<Frame>,
+            frames: &mut Vec<[i16; 2]>,
             buffer: &symphonia::core::audio::AudioBuffer<f32>,
-        ) {
+        ) -> Result<()> {
+            // Grow gently (capacity/4) instead of Vec::reserve's doubling:
+            // on memory-constrained WebViews the doubled capacity of a full
+            // song's f32 frames is enough to OOM-abort the whole wasm module.
+            fn ensure_spare(frames: &mut Vec<[i16; 2]>, needed: usize) -> Result<()> {
+                let spare = frames.capacity() - frames.len();
+                if spare < needed {
+                    let grow = needed.max(frames.capacity() / 4).max(8192);
+                    frames
+                        .try_reserve_exact(grow)
+                        .map_err(|_| anyhow!("out of memory decoding audio"))?;
+                }
+                Ok(())
+            }
             match buffer.spec().channels.count() {
                 1 => {
                     let chan = buffer.chan(0);
-                    frames.reserve(chan.len());
-                    frames.extend(chan.iter().map(|&it| Frame(it, it)));
+                    ensure_spare(frames, chan.len())?;
+                    frames.extend(chan.iter().map(|&it| { let v = (it.clamp(-1.0, 1.0) * 32767.0) as i16; [v, v] }));
                 }
                 _ => {
                     let iter = buffer.chan(0).iter().zip(buffer.chan(1));
-                    frames.reserve(iter.len());
-                    frames.extend(iter.map(|(left, right)| Frame(*left, *right)))
+                    ensure_spare(frames, iter.len())?;
+                    frames.extend(iter.map(|(left, right)| [(left.clamp(-1.0, 1.0) * 32767.0) as i16, (right.clamp(-1.0, 1.0) * 32767.0) as i16]))
                 }
             }
+            Ok(())
         }
 
         fn load_frames_from_buffer_ref(
-            frames: &mut Vec<Frame>,
+            frames: &mut Vec<[i16; 2]>,
             buffer: &AudioBufferRef,
         ) -> Result<()> {
             macro_rules! conv {
@@ -55,12 +72,12 @@ impl AudioClip {
                         buffer.spec().clone(),
                     );
                     $buffer.convert(&mut dest);
-                    load_frames_from_buffer(frames, &dest);
+                    load_frames_from_buffer(frames, &dest)?;
                 }};
             }
             use AudioBufferRef::*;
             match buffer {
-                F32(buffer) => load_frames_from_buffer(frames, buffer),
+                F32(buffer) => load_frames_from_buffer(frames, buffer)?,
                 U8(buffer) => conv!(buffer),
                 U16(buffer) => conv!(buffer),
                 U24(buffer) => conv!(buffer),
@@ -93,6 +110,11 @@ impl AudioClip {
             .ok_or_else(|| anyhow!("unknown sample rate"))?;
         let mut decoder = codecs.make(codec_params, &Default::default())?;
         let mut frames = Vec::new();
+        if let Some(n) = codec_params.n_frames {
+            if n > 0 && n < (1 << 31) {
+                let _ = frames.try_reserve_exact(n as usize);
+            }
+        }
         loop {
             match format_reader.next_packet() {
                 Ok(packet) => {
@@ -117,6 +139,7 @@ impl AudioClip {
                 },
             }
         }
+        frames.shrink_to_fit();
         Ok((frames, sample_rate))
     }
 
@@ -131,14 +154,16 @@ impl AudioClip {
         let actual_index = position as usize;
         if let Some(frame) = self.0.frames.get(actual_index) {
             let next_frame = self.0.frames.get(actual_index + 1).unwrap_or(frame);
-            Some(frame.interpolate(next_frame, (position - actual_index as f64) as f32))
+            let f = (position - actual_index as f64) as f32;
+            let conv = |a: i16, b: i16| (a as f32 + (b as f32 - a as f32) * f) / 32767.0;
+            Some(Frame(conv(frame[0], next_frame[0]), conv(frame[1], next_frame[1])))
         } else {
             None
         }
     }
 
     #[inline(always)]
-    pub fn frames(&self) -> &[Frame] {
+    pub fn frames(&self) -> &[[i16; 2]] {
         &self.0.frames
     }
 

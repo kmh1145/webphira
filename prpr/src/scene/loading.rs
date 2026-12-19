@@ -65,6 +65,13 @@ pub struct LoadingScene {
 impl LoadingScene {
     pub async fn load(fs: &mut dyn FileSystem, path: &str) -> Result<(SafeTexture, SafeTexture, Color)> {
         let image = image::load_from_memory(&fs.load_file(path).await?).context("Failed to decode image")?;
+        // Downscale huge illustrations before making rgb/rgba/blur copies:
+        // a 4096x4096 image needs 64 MiB per copy and OOMs small WebViews.
+        let image = if image.width() > 1920 || image.height() > 1920 {
+            image.thumbnail(1920, 1920)
+        } else {
+            image
+        };
         let (w, h) = (image.width(), image.height());
         let size = w as usize * h as usize;
 

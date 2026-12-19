@@ -31,7 +31,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # 这是防止 IDM 等工具拦截 .wasm/.ogg/.ttf 的关键。
         self.send_header("Content-Disposition", "inline")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        path = self.path.split("?")[0]
+        if path in ("/", "/index.html", "/sw.js", "/precache.json"):
+            self.send_header("Cache-Control", "no-cache")
+        elif path.startswith("/__proxy"):
+            self.send_header("Cache-Control", "no-store")
+        else:
+            self.send_header("Cache-Control", "public, max-age=604800")
         super().end_headers()
 
     def guess_type(self, path):
@@ -114,6 +120,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         target = unquote(parse_qs(parsed.query).get("url", [""])[0])
         if not re.match(r"^https?://", target, re.I):
             self.send_error(400, "invalid proxy url")
+            return True
+        # 只允许 Phira 官方域名，避免变成开放代理被滥用
+        host = (urlparse(target).hostname or "").lower()
+        allowed = (
+            host == "5wyxi.com" or host.endswith(".5wyxi.com")
+            or host == "phira.cn" or host.endswith(".phira.cn")
+            or host == "phira.moe" or host.endswith(".phira.moe")
+            or host == "phira.mivik.cn" or host == "anys.mivik.moe"
+            or host == "raw.githubusercontent.com"
+        )
+        if not allowed:
+            self.send_error(403, "proxy host not allowed")
             return True
 
         length = int(self.headers.get("Content-Length") or 0)
