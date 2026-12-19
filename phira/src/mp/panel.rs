@@ -1,13 +1,14 @@
 use crate::{
     client::{Chart, Ptr, UserManager},
     dir, get_data,
-    mp::{L10N_LOCAL, MpClient as Client},
+    mp::{MpClient as Client, L10N_LOCAL},
     scene::{Downloading, SongScene, RECORD_ID},
 };
 use anyhow::{anyhow, Context, Result};
-use prpr::input::InputBox;
 use macroquad::prelude::*;
 use phira_mp_common::{RoomId, RoomState};
+use prpr::input::InputBox;
+use prpr::web_fs::File;
 use prpr::{
     config::Mods,
     core::{Smooth, Tweenable},
@@ -19,7 +20,6 @@ use prpr::{
     ui::{DRectButton, DrawText},
     ui::{Scroll, Ui},
 };
-use prpr::web_fs::File;
 use smallvec::SmallVec;
 use std::sync::{atomic::Ordering, Arc};
 use tracing::warn;

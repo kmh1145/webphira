@@ -1,6 +1,7 @@
 prpr_l10n::tl_file!("chart_info");
 
 use super::Ui;
+use crate::input::InputMode;
 use crate::{
     core::BOLD_FONT,
     ext::{open_url, parse_time},
@@ -9,7 +10,6 @@ use crate::{
     ui::InputParams,
 };
 use anyhow::Result;
-use crate::input::InputMode;
 use macroquad::math::Rect;
 use std::{borrow::Cow, collections::HashMap};
 

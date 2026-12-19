@@ -32,6 +32,7 @@ use crate::{
 use anyhow::{bail, Context, Result};
 use async_trait::async_trait;
 use once_cell::sync::{Lazy, OnceCell};
+use prpr::web_fs::File;
 use prpr::{
     config::Mods,
     core::{BOLD_FONT, PGR_FONT},
@@ -43,7 +44,6 @@ use prpr::{
     task::Task,
     ui::{Dialog, RectButton, Scroll, Scroller, Ui},
 };
-use prpr::web_fs::File;
 use std::{
     any::Any,
     cell::RefCell,

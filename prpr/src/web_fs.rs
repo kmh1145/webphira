@@ -340,8 +340,7 @@ mod web {
                 return true;
             }
             let prefix = format!("{path}/");
-            self.files.keys().any(|key| key.starts_with(&prefix))
-                || self.persisted.iter().any(|key| key.starts_with(&prefix))
+            self.files.keys().any(|key| key.starts_with(&prefix)) || self.persisted.iter().any(|key| key.starts_with(&prefix))
         }
 
         /// 内存中与 localStorage 中的键的并集（已排序，便于稳定输出）。
@@ -541,11 +540,7 @@ mod web {
         let removed: Vec<String> = VFS.with(|cell| {
             let mut vfs = cell.borrow_mut();
             vfs.ensure_keys_loaded();
-            let keys: Vec<String> = vfs
-                .all_keys()
-                .into_iter()
-                .filter(|key| key.starts_with(&prefix))
-                .collect();
+            let keys: Vec<String> = vfs.all_keys().into_iter().filter(|key| key.starts_with(&prefix)).collect();
             for key in &keys {
                 vfs.files.remove(key);
                 vfs.persisted.remove(key);

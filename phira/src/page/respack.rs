@@ -12,13 +12,13 @@ use crate::{
 };
 use anyhow::Result;
 use macroquad::prelude::*;
+use prpr::web_fs::File;
 use prpr::{
     core::{NoteStyle, ParticleEmitter, ResPackInfo, ResourcePack},
     ext::{create_audio_manger, poll_future, semi_black, semi_white, LocalTask, RectExt, SafeTexture, ScaleType},
     scene::{request_file, show_error, show_message},
     ui::{DRectButton, Dialog, Scroll, Ui},
 };
-use prpr::web_fs::File;
 use sasa::{AudioManager, PlaySfxParams, Sfx};
 use serde_yaml::Error;
 use std::{

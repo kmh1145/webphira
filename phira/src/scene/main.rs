@@ -13,6 +13,7 @@ use crate::{
 use anyhow::{anyhow, Context, Result};
 use macroquad::prelude::*;
 use once_cell::sync::Lazy;
+use prpr::web_fs::File;
 use prpr::{
     core::ResPackInfo,
     ext::{unzip_into, RectExt, SafeTexture, ScaleType},
@@ -24,7 +25,6 @@ use prpr::{
     ui::{button_hit, Dialog, FontArc, RectButton, Ui, UI_AUDIO},
 };
 use sasa::{AudioClip, Music};
-use prpr::web_fs::File;
 use std::{
     any::Any,
     cell::RefCell,
@@ -167,12 +167,7 @@ impl MainScene {
     async fn new_inner(bgm: Option<Music>, fallback: FontArc) -> Result<Self> {
         let state = SharedState::new(fallback).await?;
         // 用户头像、联机图标和整套图标一次性并发加载（原来是一个接一个 await）
-        let (icon_user, mp_icon, icons) = futures_util::future::join3(
-            load_texture("user.png"),
-            load_texture("multiplayer.png"),
-            Icons::new(),
-        )
-        .await;
+        let (icon_user, mp_icon, icons) = futures_util::future::join3(load_texture("user.png"), load_texture("multiplayer.png"), Icons::new()).await;
         let icon_user = icon_user?;
         let mp_icon = mp_icon?;
         let icons = icons?;

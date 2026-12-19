@@ -12,6 +12,7 @@ pub use game::{GameMode, GameScene, SimpleRecord};
 mod loading;
 pub use loading::{BasicPlayer, LoadingScene, SaveFn, UpdateFn, UploadFn};
 
+use crate::input::InputBox;
 use crate::{
     ext::{draw_image, screen_aspect, LocalTask, SafeTexture, ScaleType},
     judge::Judge,
@@ -22,7 +23,6 @@ use anyhow::{Error, Result};
 use cfg_if::cfg_if;
 #[cfg(not(target_arch = "wasm32"))]
 use inputbox::backend::{default_backend, Backend};
-use crate::input::InputBox;
 use macroquad::prelude::*;
 use std::{
     any::Any,
@@ -396,7 +396,13 @@ pub fn take_file() -> Option<(String, String)> {
         // 把浏览器选中的文件写入虚拟文件系统，并返回 VFS 内的路径。
         let safe: String = name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let path = format!("data/import/{}_{}", uuid::Uuid::new_v4(), safe);
         if crate::web_fs::write(&path, &data).is_err() {

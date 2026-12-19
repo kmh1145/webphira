@@ -9,11 +9,11 @@ use crate::{
     scene::{check_read_tos_and_policy, confirm_dialog, dispatch_tos_task, JUST_ACCEPTED_TOS},
 };
 use anyhow::Result;
-use prpr::input::{InputBox, InputMode};
 use macroquad::prelude::*;
 use once_cell::sync::Lazy;
 #[cfg(feature = "hykb")]
 use prpr::ext::ScaleType;
+use prpr::input::{InputBox, InputMode};
 use prpr::{
     core::BOLD_FONT,
     ext::{open_url, semi_black, semi_white, RectExt},

@@ -30,7 +30,7 @@ where
 #[cfg(not(target_arch = "wasm32"))]
 mod native_stream {
     use super::*;
-    use anyhow::{Error, bail};
+    use anyhow::{bail, Error};
     use std::{future::Future, marker::PhantomData, sync::Arc};
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},

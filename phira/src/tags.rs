@@ -1,8 +1,8 @@
 prpr_l10n::tl_file!("tags");
 
 use crate::{client::Permissions, page::Fader};
-use prpr::input::InputBox;
 use macroquad::prelude::*;
+use prpr::input::InputBox;
 use prpr::{
     core::BOLD_FONT,
     ext::{semi_black, RectExt},

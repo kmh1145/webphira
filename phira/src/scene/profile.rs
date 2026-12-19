@@ -11,9 +11,9 @@ use crate::{
 };
 use anyhow::Result;
 use chrono::Local;
+use macroquad::prelude::*;
 #[cfg(feature = "hykb")]
 use prpr::input::InputBox;
-use macroquad::prelude::*;
 #[cfg(feature = "hykb")]
 use prpr::scene::{request_input, return_input, take_input};
 use prpr::{

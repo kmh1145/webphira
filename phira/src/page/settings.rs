@@ -11,9 +11,10 @@ use crate::{
 };
 use anyhow::Result;
 use bytesize::ByteSize;
-use prpr::input::InputBox;
 use macroquad::prelude::*;
 use once_cell::sync::Lazy;
+use prpr::input::InputBox;
+use prpr::web_fs as fs;
 use prpr::{
     core::BOLD_FONT,
     ext::{open_url, poll_future, semi_white, LocalTask, RectExt, SafeTexture},
@@ -24,7 +25,6 @@ use prpr::{
 use prpr_l10n::{LanguageIdentifier, LANG_IDENTS, LANG_NAMES};
 use reqwest::Url;
 use serde::Deserialize;
-use prpr::web_fs as fs;
 use std::{borrow::Cow, io, path::PathBuf, sync::atomic::Ordering};
 
 const ITEM_HEIGHT: f32 = 0.15;

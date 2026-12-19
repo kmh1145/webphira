@@ -12,8 +12,8 @@ use crate::{
 };
 use anyhow::Result;
 use chrono::{DateTime, Utc};
-use prpr::input::{InputBox, InputMode};
 use macroquad::prelude::*;
+use prpr::input::{InputBox, InputMode};
 use prpr::{
     core::Tweenable,
     ext::{open_url, semi_black, semi_white, RectExt, SafeTexture, ScaleType},

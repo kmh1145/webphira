@@ -149,7 +149,11 @@ mod imp {
     /// 拉取已收到的字节，返回实际写入 `out` 的长度。
     pub fn mp_recv(out: &mut [u8]) -> usize {
         let n = unsafe { host_mp_recv(out.as_mut_ptr(), out.len()) };
-        if n <= 0 { 0 } else { n as usize }
+        if n <= 0 {
+            0
+        } else {
+            n as usize
+        }
     }
 
     pub fn mp_close() {

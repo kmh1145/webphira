@@ -14,8 +14,8 @@
 
 use anyhow::{anyhow, bail, Result};
 use phira_mp_common::{
-    decode_packet, encode_packet, ClientCommand, ClientRoomState, JoinRoomResponse, JudgeEvent,
-    Message, RoomId, RoomState, ServerCommand, TouchFrame, UserInfo, Varchar,
+    decode_packet, encode_packet, ClientCommand, ClientRoomState, JoinRoomResponse, JudgeEvent, Message, RoomId, RoomState, ServerCommand,
+    TouchFrame, UserInfo, Varchar,
 };
 use prpr::task::Task;
 use std::{
@@ -202,11 +202,7 @@ fn decode_frame(buf: &mut Vec<u8>) -> Decoded {
 
 fn live_player_of(state: &Arc<State>, id: i32) -> Arc<LivePlayer> {
     let mut guard = state.live_players.lock().unwrap();
-    Arc::clone(
-        guard
-            .entry(id)
-            .or_insert_with(|| Arc::new(LivePlayer::new())),
-    )
+    Arc::clone(guard.entry(id).or_insert_with(|| Arc::new(LivePlayer::new())))
 }
 
 fn handle_command(state: &Arc<State>, cmd: ServerCommand) {
@@ -219,18 +215,10 @@ fn handle_command(state: &Arc<State>, cmd: ServerCommand) {
             *state.cb_chat.lock().unwrap() = Some(res);
         }
         ServerCommand::Touches { player, frames } => {
-            live_player_of(state, player)
-                .touch_frames
-                .lock()
-                .unwrap()
-                .extend(frames.iter().cloned());
+            live_player_of(state, player).touch_frames.lock().unwrap().extend(frames.iter().cloned());
         }
         ServerCommand::Judges { player, judges } => {
-            live_player_of(state, player)
-                .judge_events
-                .lock()
-                .unwrap()
-                .extend(judges.iter().cloned());
+            live_player_of(state, player).judge_events.lock().unwrap().extend(judges.iter().cloned());
         }
         ServerCommand::Message(msg) => {
             if let Some(room) = state.room.lock().unwrap().as_mut() {
@@ -392,10 +380,7 @@ impl Client {
             }
         });
 
-        Ok(Self {
-            state,
-            _net_task: net_task,
-        })
+        Ok(Self { state, _net_task: net_task })
     }
 
     async fn call<T: Clone>(&self, cmd: ClientCommand, slot: &Slot<T>) -> Result<T> {
@@ -417,23 +402,13 @@ impl Client {
 
     pub async fn chat(&self, message: String) -> Result<()> {
         let message: Varchar<200> = message.try_into()?;
-        self.call(ClientCommand::Chat { message }, &self.state.cb_chat)
-            .await
+        self.call(ClientCommand::Chat { message }, &self.state.cb_chat).await
     }
 
     pub async fn create_room(&self, id: RoomId) -> Result<()> {
-        self.call(
-            ClientCommand::CreateRoom { id: id.clone() },
-            &self.state.cb_create_room,
-        )
-        .await?;
-        let me = self
-            .state
-            .me
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or_else(|| anyhow!("还没有认证"))?;
+        self.call(ClientCommand::CreateRoom { id: id.clone() }, &self.state.cb_create_room)
+            .await?;
+        let me = self.state.me.lock().unwrap().clone().ok_or_else(|| anyhow!("还没有认证"))?;
         *self.state.room.lock().unwrap() = Some(ClientRoomState {
             id,
             state: RoomState::default(),
@@ -449,13 +424,7 @@ impl Client {
 
     pub async fn join_room(&self, id: RoomId, monitor: bool) -> Result<()> {
         let resp = self
-            .call(
-                ClientCommand::JoinRoom {
-                    id: id.clone(),
-                    monitor,
-                },
-                &self.state.cb_join_room,
-            )
+            .call(ClientCommand::JoinRoom { id: id.clone(), monitor }, &self.state.cb_join_room)
             .await?;
         *self.state.room.lock().unwrap() = Some(ClientRoomState {
             id,
@@ -471,33 +440,25 @@ impl Client {
     }
 
     pub async fn leave_room(&self) -> Result<()> {
-        self.call(ClientCommand::LeaveRoom, &self.state.cb_leave_room)
-            .await?;
+        self.call(ClientCommand::LeaveRoom, &self.state.cb_leave_room).await?;
         *self.state.room.lock().unwrap() = None;
         Ok(())
     }
 
     pub async fn lock_room(&self, lock: bool) -> Result<()> {
-        self.call(ClientCommand::LockRoom { lock }, &self.state.cb_lock_room)
-            .await
+        self.call(ClientCommand::LockRoom { lock }, &self.state.cb_lock_room).await
     }
 
     pub async fn cycle_room(&self, cycle: bool) -> Result<()> {
-        self.call(ClientCommand::CycleRoom { cycle }, &self.state.cb_cycle_room)
-            .await
+        self.call(ClientCommand::CycleRoom { cycle }, &self.state.cb_cycle_room).await
     }
 
     pub async fn select_chart(&self, id: i32) -> Result<()> {
-        self.call(
-            ClientCommand::SelectChart { id },
-            &self.state.cb_select_chart,
-        )
-        .await
+        self.call(ClientCommand::SelectChart { id }, &self.state.cb_select_chart).await
     }
 
     pub async fn request_start(&self) -> Result<()> {
-        self.call(ClientCommand::RequestStart, &self.state.cb_request_start)
-            .await?;
+        self.call(ClientCommand::RequestStart, &self.state.cb_request_start).await?;
         if let Some(room) = self.state.room.lock().unwrap().as_mut() {
             room.is_ready = true;
         }
@@ -513,8 +474,7 @@ impl Client {
     }
 
     pub async fn cancel_ready(&self) -> Result<()> {
-        self.call(ClientCommand::CancelReady, &self.state.cb_cancel_ready)
-            .await?;
+        self.call(ClientCommand::CancelReady, &self.state.cb_cancel_ready).await?;
         if let Some(room) = self.state.room.lock().unwrap().as_mut() {
             room.is_ready = false;
         }
@@ -522,8 +482,7 @@ impl Client {
     }
 
     pub async fn played(&self, id: i32) -> Result<()> {
-        self.call(ClientCommand::Played { id }, &self.state.cb_played)
-            .await
+        self.call(ClientCommand::Played { id }, &self.state.cb_played).await
     }
 
     pub async fn abort(&self) -> Result<()> {
@@ -539,12 +498,7 @@ impl Client {
     }
 
     pub fn blocking_room_id(&self) -> Option<RoomId> {
-        self.state
-            .room
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|it| it.id.clone())
+        self.state.room.lock().unwrap().as_ref().map(|it| it.id.clone())
     }
 
     pub fn blocking_room_state(&self) -> Option<RoomState> {
@@ -556,12 +510,7 @@ impl Client {
     }
 
     pub fn blocking_is_ready(&self) -> Option<bool> {
-        self.state
-            .room
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|it| it.is_ready)
+        self.state.room.lock().unwrap().as_ref().map(|it| it.is_ready)
     }
 
     pub fn blocking_take_messages(&self) -> Vec<Message> {

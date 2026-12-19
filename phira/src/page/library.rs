@@ -16,17 +16,17 @@ use crate::{
 };
 use anyhow::{anyhow, Error, Result};
 use chrono::{DateTime, Utc};
-use prpr::input::InputBox;
 #[cfg(target_os = "android")]
 use jni::{jni_sig, jni_str, objects::JObject, refs::Global, vm::JavaVM, EnvUnowned};
 use macroquad::prelude::*;
+use prpr::input::InputBox;
+use prpr::web_fs::File;
 use prpr::{
     ext::{poll_future, semi_black, JoinToString, LocalTask, RectExt, SafeTexture, ScaleType},
     scene::{request_file, request_input, return_input, show_error, show_message, take_input, NextScene},
     task::Task,
     ui::{button_hit, DRectButton, Dialog, RectButton, Ui},
 };
-use prpr::web_fs::File;
 use serde::{Deserialize, Serialize};
 use std::{
     any::Any,

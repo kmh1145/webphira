@@ -8,6 +8,7 @@ use super::{
     loading::{BasicPlayer, SaveFn, UpdateFn, UploadFn},
     request_input, return_input, show_message, take_input, EndingScene, NextScene, Scene,
 };
+use crate::input::InputBox;
 use crate::{
     bin::BinaryReader,
     config::{Config, Mods},
@@ -23,7 +24,6 @@ use crate::{
 };
 use anyhow::{bail, Context, Result};
 use concat_string::concat_string;
-use crate::input::InputBox;
 use macroquad::{prelude::*, window::InternalGlContext};
 use sasa::{Music, MusicParams};
 use serde::{Deserialize, Serialize};

@@ -207,8 +207,7 @@ impl ResourcePack {
     }
 
     pub async fn load(fs: &mut dyn FileSystem) -> Result<Self> {
-        let info: ResPackInfo =
-            serde_yaml::from_str(&String::from_utf8(fs.load_file("info.yml").await.context("Missing info.yml")?)?)?;
+        let info: ResPackInfo = serde_yaml::from_str(&String::from_utf8(fs.load_file("info.yml").await.context("Missing info.yml")?)?)?;
         info.verify()?;
 
         // 一次性并发抓取全部资源。原来每张图单独 `.await`，在浏览器里就变成

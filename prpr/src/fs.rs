@@ -99,7 +99,9 @@ impl FileSystem for AssetsFileSystem {
     /// 所以 join_all 就能形成真正的并发（受浏览器同域连接数上限约束）。
     async fn load_files(&mut self, paths: &[&str]) -> Vec<Result<Vec<u8>>> {
         let fulls: Vec<String> = paths.iter().map(|path| self.resolve(path)).collect();
-        let futs = fulls.into_iter().map(|full| async move { load_file(&full).await.map_err(anyhow::Error::from) });
+        let futs = fulls
+            .into_iter()
+            .map(|full| async move { load_file(&full).await.map_err(anyhow::Error::from) });
         futures_util::future::join_all(futs).await
     }
 
