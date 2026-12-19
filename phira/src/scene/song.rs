@@ -29,10 +29,11 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{DateTime, Utc};
 use core::f32;
 use futures_util::StreamExt;
-use prpr::input::{InputBox, InputMode};
 use macroquad::prelude::*;
 use once_cell::sync::Lazy;
 use phira_mp_common::{ClientCommand, CompactPos, JudgeEvent, TouchFrame};
+use prpr::input::{InputBox, InputMode};
+use prpr::web_fs::File;
 use prpr::{
     config::Mods,
     core::{Tweenable, BOLD_FONT},
@@ -55,7 +56,6 @@ use regex::Regex;
 use reqwest::Method;
 use sanitize_filename::sanitize;
 use sasa::{AudioClip, Frame, Music, MusicParams};
-use prpr::web_fs::File;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
