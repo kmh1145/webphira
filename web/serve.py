@@ -5,13 +5,20 @@ and no-cache headers, then opens the default browser.
 
 Usage: python serve.py [port]
 """
+import base64
 import http.server
+import json
 import mimetypes
 import os
+import queue
 import re
+import secrets
+import select
 import socket
 import socketserver
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 import webbrowser
@@ -102,9 +109,152 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().do_HEAD()
 
     def do_POST(self):
+        if self._serve_mp():
+            return
         if self._serve_proxy(False):
             return
         self.send_error(405)
+
+    # ---- 多人联机 HTTP 隧道（/__mp/*）----
+    # 浏览器开不了 TCP，phira-mp 是 TCP 二进制帧协议，这里用三个端点桥接：
+    #   POST /__mp/open    登记目标 host:port，返回 sid
+    #   POST /__mp/send    上行字节入队，由隧道请求写入 TCP
+    #   POST /__mp/tunnel  body 是初始帧（版本+认证）；本请求内建 TCP 连接，
+    #                      下行字节以 SSE（data: <base64>）流式吐回。
+    # 隧道被切断后前端会自动重连并重放初始帧（等价重新认证，phira-mp
+    # 服务端原生支持同 token 短时重连顶替），所以单条隧道限时即可。
+    _mp_sessions = {}
+    _mp_lock = threading.Lock()
+
+    def _mp_allowed(self, host):
+        host = host.lower()
+        return (
+            host == "phira.cn" or host.endswith(".phira.cn")
+            or host == "phira.moe" or host.endswith(".phira.moe")
+            or host == "5wyxi.com" or host.endswith(".5wyxi.com")
+        )
+
+    def _mp_json(self, code, obj):
+        data = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _serve_mp(self):
+        from urllib.parse import parse_qs, urlparse
+
+        parsed = urlparse(self.path)
+        if not parsed.path.startswith("/__mp/"):
+            return False
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length) if length else b""
+        sid = parse_qs(parsed.query).get("sid", [""])[0]
+
+        if parsed.path == "/__mp/open":
+            try:
+                addr = json.loads(body or b"{}").get("addr", "")
+                host, _, port_s = addr.rpartition(":")
+                port = int(port_s)
+            except Exception:  # noqa: BLE001
+                self._mp_json(400, {"error": "bad addr"})
+                return True
+            # 只允许连 Phira 官方联机服务器，避免变成任意 TCP 代理
+            if not host or not (1 <= port <= 65535) or not self._mp_allowed(host):
+                self._mp_json(403, {"error": "mp host not allowed"})
+                return True
+            sid = secrets.token_hex(16)
+            with self._mp_lock:
+                # 清理过期会话，防止无限堆积
+                now = time.time()
+                for k in [k for k, v in self._mp_sessions.items() if now - v["seen"] > 600]:
+                    del self._mp_sessions[k]
+                self._mp_sessions[sid] = {
+                    "host": host, "port": port, "queue": queue.Queue(),
+                    "gen": 0, "seen": now,
+                }
+            self._mp_json(200, {"sid": sid})
+            return True
+
+        with self._mp_lock:
+            sess = self._mp_sessions.get(sid)
+        if sess is None:
+            self._mp_json(404, {"error": "no session"})
+            return True
+        sess["seen"] = time.time()
+
+        if parsed.path == "/__mp/send":
+            if body:
+                sess["queue"].put(body)
+            self._mp_json(200, {"ok": True})
+            return True
+
+        if parsed.path == "/__mp/close":
+            with self._mp_lock:
+                self._mp_sessions.pop(sid, None)
+            sess["gen"] += 1
+            self._mp_json(200, {"ok": True})
+            return True
+
+        if parsed.path == "/__mp/tunnel":
+            sess["gen"] += 1
+            gen = sess["gen"]
+            try:
+                sock = socket.create_connection((sess["host"], sess["port"]), timeout=10)
+            except Exception as err:  # noqa: BLE001
+                self._mp_json(502, {"error": str(err)})
+                return True
+            sock.setblocking(False)
+            try:
+                if body:
+                    sock.setblocking(True)
+                    sock.sendall(body)
+                    sock.setblocking(False)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+                deadline = time.time() + 120
+                last_beat = time.time()
+                while time.time() < deadline and sess["gen"] == gen:
+                    # 上行：队列 -> TCP
+                    try:
+                        while True:
+                            chunk = sess["queue"].get_nowait()
+                            sock.setblocking(True)
+                            sock.sendall(chunk)
+                            sock.setblocking(False)
+                    except queue.Empty:
+                        pass
+                    # 下行：TCP -> SSE
+                    readable, _, _ = select.select([sock], [], [], 0.05)
+                    if readable:
+                        data = sock.recv(65536)
+                        if not data:
+                            break
+                        frame = b"data: " + base64.b64encode(data) + b"\n\n"
+                        self.wfile.write(frame)
+                        self.wfile.flush()
+                        sess["seen"] = time.time()
+                        last_beat = time.time()
+                    elif time.time() - last_beat > 15:
+                        self.wfile.write(b": hb\n\n")
+                        self.wfile.flush()
+                        last_beat = time.time()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+            return True
+
+        self._mp_json(404, {"error": "unknown mp endpoint"})
+        return True
 
     def _serve_proxy(self, head_only):
         """同源代理，解决浏览器跨域（CORS）导致谱面预览/下载失败的问题。

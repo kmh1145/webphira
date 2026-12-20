@@ -387,9 +387,9 @@
     </script>
 
     <script>
-        // 多人联机隧道网关（PHP 后端所在的域名，与游戏页面不同域）。
-        // host.js 用它对 /__mp/open、/__mp/send、/__mp/tunnel 发起请求。
-        window.__phiraMpBase = 'https://phira1.xytools.qzz.io';
+        // 多人联机隧道网关：同源 serve.py 的 /__mp/* 端点。
+        // （作者的 phira1.xytools.qzz.io 有来源白名单，第三方部署会被 403。）
+        window.__phiraMpBase = location.origin;
     </script>
 
     <script>
@@ -577,7 +577,7 @@
     </script>
 
     <script src="./gl.js?v=27"></script>
-    <script src="./host.js?v=25"></script>
+    <script src="./host.js?v=26"></script>
     <script src="./sasa_web.js?v=24"></script>
     <script src="./gl_extra.js?v=22"></script>
 

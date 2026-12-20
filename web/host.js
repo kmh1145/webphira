@@ -631,7 +631,7 @@
     // 支持的（10 秒内被新连接顶替就不会掉出房间），所以周期性重连不会掉线。
     // ---------------------------------------------------------------------
 
-    var MP_BASE = "https://phira1.xytools.qzz.io";
+    var MP_BASE = (typeof location !== "undefined" ? location.origin : "");
     if (typeof window !== "undefined" && window.__phiraMpBase) {
         MP_BASE = window.__phiraMpBase;
     }
