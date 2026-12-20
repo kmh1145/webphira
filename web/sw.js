@@ -1,5 +1,5 @@
 // webphira offline cache. Bump VERSION to invalidate static cache on updates.
-var VERSION = 'v4';
+var VERSION = 'v5';
 var STATIC_CACHE = 'phira-static-' + VERSION;
 var RUNTIME_CACHE = 'phira-runtime-' + VERSION;
 var API_CACHE = 'phira-api-' + VERSION;

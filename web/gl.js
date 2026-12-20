@@ -42,7 +42,10 @@ function writeClipboard(text) {
         try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 var p = navigator.clipboard.writeText(text);
-                if (p && p.catch) p.catch(function () {});
+                // WPS 等 WebView 里 Clipboard API 存在但会拒绝，失败时走 execCommand 兜底
+                if (p && p.catch) p.catch(function () {
+                    setTimeout(function () { fallbackClipboard(text); }, 0);
+                });
                 return;
             }
         } catch (e) {}

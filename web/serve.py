@@ -165,6 +165,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if not host or not (1 <= port <= 65535) or not self._mp_allowed(host):
                 self._mp_json(403, {"error": "mp host not allowed"})
                 return True
+            # 官方联机服务器（mp2.phira.cn 等）从境外连不上（疑似只放行
+            # 境内 IP），改连本机自建的 phira-mp-server；账号鉴权仍走官方 API。
+            if host.lower() in ("mp2.phira.cn", "mp.phira.cn"):
+                host, port = "127.0.0.1", 12346
             sid = secrets.token_hex(16)
             with self._mp_lock:
                 # 清理过期会话，防止无限堆积
@@ -208,10 +212,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return True
             sock.setblocking(False)
             try:
-                if body:
-                    sock.setblocking(True)
-                    sock.sendall(body)
-                    sock.setblocking(False)
+                # phira-mp 协议：TCP 连接后先发 1 字节协议版本，之后才是帧。
+                # web 客户端的初始帧不含版本字节，由网关补上。
+                sock.setblocking(True)
+                sock.sendall(b"\x01" + body)
+                sock.setblocking(False)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-store")
