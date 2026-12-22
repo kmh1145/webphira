@@ -560,7 +560,54 @@
             };
         });
     });
-    window.__phiraStorageReady = storageReady;
+    // 预置资源包：首次打开时把服务器上的 PhiPack 写入虚拟文件系统，
+    // 游戏启动扫描会自动登记，并设为当前选中的资源包。只种一次，
+    // 之后用户在游戏里切换/删除都不会被覆盖。
+    function seedBundledRespack() {
+        var MARKER = "data/.phipack-seeded";
+        var PACK_ID = "phipack-bundled";
+        if (storageMap.has(MARKER)) return Promise.resolve();
+        return fetch("respacks/phipack/manifest.json", { cache: "no-cache" })
+            .then(function (r) { if (!r.ok) throw new Error("manifest " + r.status); return r.json(); })
+            .then(function (files) {
+                return Promise.all(files.map(function (name) {
+                    return fetch("respacks/phipack/" + name)
+                        .then(function (r) { if (!r.ok) throw new Error(name + " " + r.status); return r.arrayBuffer(); })
+                        .then(function (buf) {
+                            var data = new Uint8Array(buf);
+                            var path = "data/respack/" + PACK_ID + "/" + name;
+                            storageMap.set(path, data);
+                            storagePending.set(path, data);
+                        });
+                }));
+            })
+            .then(function () {
+                // 登记到 data.json 并选中（respack_id 从 1 起，0 是默认包）
+                try {
+                    var raw = storageMap.get("data/data.json");
+                    var data = raw ? JSON.parse(new TextDecoder().decode(raw)) : {};
+                    if (!Array.isArray(data.respacks)) data.respacks = [];
+                    var idx = data.respacks.indexOf(PACK_ID);
+                    if (idx < 0) { data.respacks.push(PACK_ID); idx = data.respacks.length - 1; }
+                    data.respack_id = idx + 1;
+                    var encoded = new TextEncoder().encode(JSON.stringify(data));
+                    storageMap.set("data/data.json", encoded);
+                    storagePending.set("data/data.json", encoded);
+                } catch (e) {
+                    console.warn("预置资源包登记失败", e);
+                }
+                var marker = new Uint8Array([49]);
+                storageMap.set(MARKER, marker);
+                storagePending.set(MARKER, marker);
+                scheduleStorageFlush();
+                console.log("[phira] 已预置资源包 PhiPack");
+            })
+            .catch(function (e) {
+                console.warn("预置资源包失败（不影响游戏）", e);
+            });
+    }
+
+    window.__phiraStorageReady = storageReady.then(seedBundledRespack);
 
     function host_storage_size(ptr, len) {
         var path = readUtf8(ptr >>> 0, len >>> 0);
