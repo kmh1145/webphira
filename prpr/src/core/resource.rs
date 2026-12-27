@@ -236,28 +236,53 @@ impl ResourcePack {
                 bytes.with_context(|| format!("Missing {}", $path))?
             }};
         }
+        // 资源包贴图可能很大（如 PhiPack 的 hold/hit_fx 解码后各约 8MiB），
+        // 在内存受限的 WebView 里会挤占整曲音频解码的空间导致 OOM。
+        // 超过 1024 的贴图等比缩小；hold 的 atlas 是像素坐标，同步缩放。
+        fn load_tex(bytes: &[u8]) -> Result<(SafeTexture, f32)> {
+            let img = image::load_from_memory(bytes)?;
+            let (w, h) = (img.width(), img.height());
+            if w > 1024 || h > 1024 {
+                let scaled = img.thumbnail(1024, 1024);
+                let ratio = scaled.height() as f32 / h as f32;
+                Ok((SafeTexture::from(scaled).with_filter(GL_LINEAR), ratio))
+            } else {
+                Ok((SafeTexture::from(img).with_filter(GL_LINEAR), 1.))
+            }
+        }
+        fn scale_atlas(atlas: (u16, u16), ratio: f32) -> (u16, u16) {
+            (
+                ((atlas.0 as f32 * ratio).round() as u16).max(1),
+                ((atlas.1 as f32 * ratio).round() as u16).max(1),
+            )
+        }
         macro_rules! tex {
             ($path:literal) => {
-                SafeTexture::from(image::load_from_memory(&take!($path))?).with_filter(GL_LINEAR)
+                load_tex(&take!($path))?.0
             };
         }
 
+        // 注意：take! 必须按 names 的顺序消费
+        let click_tex = tex!("click.png");
+        let (hold_tex, hold_ratio) = load_tex(&take!("hold.png"))?;
         let mut note_style = NoteStyle {
-            click: tex!("click.png"),
-            hold: tex!("hold.png"),
+            click: click_tex,
+            hold: hold_tex,
             flick: tex!("flick.png"),
             drag: tex!("drag.png"),
             hold_body: None,
-            hold_atlas: info.hold_atlas,
+            hold_atlas: scale_atlas(info.hold_atlas, hold_ratio),
         };
         note_style.verify()?;
+        let click_mh_tex = tex!("click_mh.png");
+        let (hold_mh_tex, hold_mh_ratio) = load_tex(&take!("hold_mh.png"))?;
         let mut note_style_mh = NoteStyle {
-            click: tex!("click_mh.png"),
-            hold: tex!("hold_mh.png"),
+            click: click_mh_tex,
+            hold: hold_mh_tex,
             flick: tex!("flick_mh.png"),
             drag: tex!("drag_mh.png"),
             hold_body: None,
-            hold_atlas: info.hold_atlas_mh,
+            hold_atlas: scale_atlas(info.hold_atlas_mh, hold_mh_ratio),
         };
         note_style_mh.verify()?;
 
@@ -279,7 +304,7 @@ impl ResourcePack {
             get_body(&mut note_style);
             get_body(&mut note_style_mh);
         }
-        let hit_fx = image::load_from_memory(&take!("hit_fx.png"))?.into();
+        let hit_fx = load_tex(&take!("hit_fx.png"))?.0;
 
         macro_rules! clip {
             ($path:literal) => {{
