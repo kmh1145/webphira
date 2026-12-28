@@ -447,11 +447,16 @@ mod web {
             return Ok(data);
         }
 
-        // 缓存未命中，再尝试从 localStorage 读取
+        // 缓存未命中，再尝试从 localStorage 读取。
+        // 大文件不进内存缓存：VFS 缓存永不淘汰，下载的谱面文件
+        // （音乐/曲绘动辄数 MB）会一直占着 wasm 内存直到 OOM abort；
+        // 需要时再从 JS 端存储读回来即可。
         if let Some(data) = host_get(&path) {
-            VFS.with(|cell| {
-                cell.borrow_mut().files.insert(path.clone(), data.clone());
-            });
+            if data.len() <= CACHE_LIMIT {
+                VFS.with(|cell| {
+                    cell.borrow_mut().files.insert(path.clone(), data.clone());
+                });
+            }
             return Ok(data);
         }
 
@@ -463,9 +468,15 @@ mod web {
         String::from_utf8(read(&path)?).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
     }
 
+    /// 内存缓存单文件上限，超过的不常驻 wasm 内存（见 read 处注释）。
+    const CACHE_LIMIT: usize = 512 * 1024;
+
     pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> io::Result<()> {
+        write_owned(path, contents.as_ref().to_vec())
+    }
+
+    fn write_owned(path: impl AsRef<Path>, data: Vec<u8>) -> io::Result<()> {
         let path = normalize(path);
-        let data = contents.as_ref().to_vec();
 
         // localStorage 写入失败（例如超出配额）不影响本次会话的内存读取
         let persisted = host_set(&path, &data);
@@ -473,7 +484,11 @@ mod web {
         VFS.with(|cell| {
             let mut vfs = cell.borrow_mut();
             vfs.ensure_keys_loaded();
-            vfs.files.insert(path.clone(), data);
+            if data.len() <= CACHE_LIMIT || !persisted {
+                vfs.files.insert(path.clone(), data);
+            } else {
+                vfs.files.remove(&path);
+            }
             if persisted {
                 vfs.persisted.insert(path.clone());
             }
@@ -730,8 +745,13 @@ mod web {
 
     impl Drop for File {
         fn drop(&mut self) {
-            // 未显式 flush 的写入在句柄销毁时落盘
-            let _ = self.flush();
+            // 未显式 flush 的写入在句柄销毁时落盘；直接移交缓冲区，
+            // 避免解压大文件时再整份拷贝一份（曾因此 OOM abort）。
+            if self.dirty {
+                let data = std::mem::replace(&mut self.cursor, Cursor::new(Vec::new())).into_inner();
+                let _ = write_owned(&self.path, data);
+                self.dirty = false;
+            }
         }
     }
 }
